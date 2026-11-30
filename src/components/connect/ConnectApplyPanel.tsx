@@ -8,12 +8,19 @@ import {
   ArrowLeft,
   CheckCircle2,
   FileText,
+  Layers,
   Link2,
   Send,
   ShieldAlert,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { CONNECT_CREDIT_COSTS, parseConnectCreditError } from "@/lib/connect-credits";
+import {
+  buildMilestoneSplitPlan,
+  calculateMarketplaceFeeAdvantage,
+} from "@/lib/connect-proposals-shared";
 import { cn } from "@/lib/utils";
 
 type NeedDetail = {
@@ -60,6 +67,17 @@ export function ConnectApplyPanel() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [planOk, setPlanOk] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  const draftStorageKey = useMemo(
+    () => `clivora_connect_draft_${mode}_${jobId || needId || peerId || "general"}`,
+    [mode, jobId, needId, peerId],
+  );
+
+  const feeAdvantage = useMemo(
+    () => calculateMarketplaceFeeAdvantage(Number(amount) || 0),
+    [amount],
+  );
 
   const combinedText = useMemo(
     () => [coverLetter, approach, portfolioLinks, milestones].join("\n"),
@@ -138,6 +156,87 @@ export function ConnectApplyPanel() {
       setLoading(false);
     })();
   }, [jobId, needId, mode, router]);
+
+  // Restore unsent local draft once form finishes loading
+  useEffect(() => {
+    if (loading || done) return;
+    try {
+      const raw = window.localStorage.getItem(draftStorageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        amount?: string;
+        timelineDays?: string;
+        coverLetter?: string;
+        portfolioLinks?: string;
+        approach?: string;
+        milestones?: string;
+      };
+      if (saved.amount) setAmount((prev) => prev || saved.amount || "");
+      if (saved.timelineDays) setTimelineDays((prev) => prev || saved.timelineDays || "");
+      if (saved.coverLetter) setCoverLetter((prev) => prev || saved.coverLetter || "");
+      if (saved.portfolioLinks) setPortfolioLinks((prev) => prev || saved.portfolioLinks || "");
+      if (saved.approach) setApproach((prev) => prev || saved.approach || "");
+      if (saved.milestones) setMilestones((prev) => prev || saved.milestones || "");
+      if (
+        saved.coverLetter ||
+        saved.approach ||
+        saved.milestones ||
+        saved.amount ||
+        saved.portfolioLinks
+      ) {
+        setDraftRestored(true);
+      }
+    } catch {
+      // Ignore storage access or malformed JSON
+    }
+  }, [loading, done, draftStorageKey]);
+
+  // Auto-save draft locally while composing
+  useEffect(() => {
+    if (loading || done) return;
+    const hasContent = Boolean(
+      coverLetter.trim() ||
+        approach.trim() ||
+        milestones.trim() ||
+        portfolioLinks.trim() ||
+        amount.trim() ||
+        timelineDays.trim(),
+    );
+    try {
+      if (!hasContent) {
+        window.localStorage.removeItem(draftStorageKey);
+        return;
+      }
+      window.localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({
+          amount,
+          timelineDays,
+          coverLetter,
+          portfolioLinks,
+          approach,
+          milestones,
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [loading, done, draftStorageKey, amount, timelineDays, coverLetter, portfolioLinks, approach, milestones]);
+
+  function clearSavedDraft() {
+    setAmount("");
+    setTimelineDays("");
+    setCoverLetter("");
+    setPortfolioLinks("");
+    setApproach("");
+    setMilestones("");
+    setDraftRestored(false);
+    try {
+      window.localStorage.removeItem(draftStorageKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -278,6 +377,12 @@ export function ConnectApplyPanel() {
       })();
     }
 
+    try {
+      window.localStorage.removeItem(draftStorageKey);
+    } catch {
+      // Ignore storage errors
+    }
+    setDraftRestored(false);
     setBusy(false);
     setDone(true);
   }
@@ -458,16 +563,45 @@ export function ConnectApplyPanel() {
           </label>
 
           {mode === "proposal" && (
-            <label className="block">
-              <span className="text-sm font-semibold text-navy">Suggested milestones</span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-navy">
+                  <Layers className="h-4 w-4 text-primary" />
+                  Suggested milestones
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMilestones(
+                        buildMilestoneSplitPlan(Number(amount) || 0, Number(timelineDays) || 14, "two_phase"),
+                      )
+                    }
+                    className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-primary/40 hover:bg-primary/5 transition"
+                  >
+                    + 50/50 Split
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMilestones(
+                        buildMilestoneSplitPlan(Number(amount) || 0, Number(timelineDays) || 21, "three_phase"),
+                      )
+                    }
+                    className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-primary/40 hover:bg-primary/5 transition"
+                  >
+                    + 3-Phase Plan
+                  </button>
+                </div>
+              </div>
               <textarea
                 rows={3}
                 value={milestones}
                 onChange={(e) => setMilestones(e.target.value)}
                 placeholder={"1. Discovery & wireframes\n2. Build & review\n3. Launch & handoff"}
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
               />
-            </label>
+            </div>
           )}
 
           {mode === "contact" && (
@@ -486,31 +620,71 @@ export function ConnectApplyPanel() {
           )}
 
           {mode === "proposal" && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-sm font-semibold text-navy">Proposed amount (USD)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="e.g. 2500"
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                />
-              </label>
-              <label className="block">
-                <span className="text-sm font-semibold text-navy">Timeline (days)</span>
-                <input
-                  type="number"
-                  min={1}
-                  step="1"
-                  value={timelineDays}
-                  onChange={(e) => setTimelineDays(e.target.value)}
-                  placeholder="e.g. 21"
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                />
-              </label>
+            <div className="space-y-3">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-sm font-semibold text-navy">Proposed amount (USD)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="e.g. 2500"
+                    className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-semibold text-navy">Timeline (days)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step="1"
+                    value={timelineDays}
+                    onChange={(e) => setTimelineDays(e.target.value)}
+                    placeholder="e.g. 21"
+                    className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                  />
+                </label>
+              </div>
+
+              {feeAdvantage.gross > 0 && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950">
+                  <div className="flex items-center justify-between gap-2 font-bold">
+                    <span className="inline-flex items-center gap-1.5 text-emerald-800">
+                      <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                      Your 0% Fee Take-Home
+                    </span>
+                    <span className="font-mono text-sm text-emerald-700">
+                      ${feeAdvantage.clivoraNet.toLocaleString()} USD
+                    </span>
+                  </div>
+                  <div className="mt-2 grid gap-1.5 sm:grid-cols-2 text-[11px] text-emerald-900/90">
+                    <p className="rounded-lg bg-white/80 px-2.5 py-1.5 border border-emerald-200/70">
+                      vs Upwork (10% fee): take home ${feeAdvantage.upworkNet.toLocaleString()} (you keep{" "}
+                      <strong>+${feeAdvantage.upworkSaved.toLocaleString()}</strong>)
+                    </p>
+                    <p className="rounded-lg bg-white/80 px-2.5 py-1.5 border border-emerald-200/70">
+                      vs Fiverr (20% fee): take home ${feeAdvantage.fiverrNet.toLocaleString()} (you keep{" "}
+                      <strong>+${feeAdvantage.fiverrSaved.toLocaleString()}</strong>)
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {draftRestored && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span>Unsent draft restored automatically from this device.</span>
+              <button
+                type="button"
+                onClick={clearSavedDraft}
+                className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:underline"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear draft
+              </button>
             </div>
           )}
 

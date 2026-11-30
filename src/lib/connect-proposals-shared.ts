@@ -1,6 +1,11 @@
 import type { ConnectProposal } from "@/lib/connect";
+import { fromMinorUnits, toMinorUnits } from "@/lib/money";
 
 export type ProposalRow = ConnectProposal & {
+  job_id?: string | null;
+  client_name?: string | null;
+  is_viewed?: boolean | null;
+  viewed_at?: string | null;
   need_title?: string | null;
   need_budget?: string | null;
   from_name?: string | null;
@@ -17,4 +22,126 @@ export function proposalStatusLabel(status: string) {
   if (s === "withdrawn") return "Withdrawn";
   if (s === "viewed") return "Viewed";
   return status;
+}
+
+export function formatJobBudgetBand(
+  job: { salary_min?: number | null; salary_max?: number | null } | null | undefined,
+): string | null {
+  if (!job) return null;
+  if (job.salary_min && job.salary_max) {
+    return `$${job.salary_min.toLocaleString()} - $${job.salary_max.toLocaleString()} USD`;
+  }
+  if (job.salary_min) {
+    return `$${job.salary_min.toLocaleString()} USD`;
+  }
+  return "Market Rate";
+}
+
+export function resolveFreelancerProposalTitle(input: {
+  needTitle?: string | null;
+  jobTitle?: string | null;
+  clientName?: string | null;
+}): string {
+  const needTitle = input.needTitle?.trim();
+  if (needTitle) return needTitle;
+  const jobTitle = input.jobTitle?.trim();
+  if (jobTitle) return jobTitle;
+  const clientName = input.clientName?.trim();
+  if (clientName) return `Role at ${clientName}`;
+  return "Direct proposal";
+}
+
+export function resolveClientProposalTitle(input: {
+  needTitle?: string | null;
+  jobTitle?: string | null;
+  clientName?: string | null;
+}): string {
+  const needTitle = input.needTitle?.trim();
+  if (needTitle) return needTitle;
+  const jobTitle = input.jobTitle?.trim();
+  if (jobTitle) return jobTitle;
+  const clientName = input.clientName?.trim();
+  if (clientName) return `Proposal for ${clientName}`;
+  return "Job proposal";
+}
+
+export type MarketplaceFeeAdvantage = {
+  gross: number;
+  clivoraNet: number;
+  upworkNet: number;
+  upworkSaved: number;
+  fiverrNet: number;
+  fiverrSaved: number;
+  clivoraClientFee: number;
+  upworkClientFee: number;
+  fiverrClientFee: number;
+};
+
+/**
+ * Computes exact minor-unit fee savings for both freelancers and clients on Clivora ($0 fee)
+ * compared with Upwork (10% freelancer fee, 7.99% client marketplace fee) and
+ * Fiverr (20% seller commission, 5.5% buyer service fee + $3 small-order fee under $100).
+ */
+export function calculateMarketplaceFeeAdvantage(amount: number): MarketplaceFeeAdvantage {
+  const grossMinor = Math.max(0, toMinorUnits(amount));
+  const upworkFreelancerFeeMinor = Math.round(grossMinor * 0.1);
+  const fiverrFreelancerFeeMinor = Math.round(grossMinor * 0.2);
+
+  const upworkClientFeeMinor = Math.round(grossMinor * 0.0799);
+  const fiverrSmallOrderMinor = grossMinor > 0 && grossMinor < 10000 ? 300 : 0;
+  const fiverrClientFeeMinor = Math.round(grossMinor * 0.055) + fiverrSmallOrderMinor;
+
+  return {
+    gross: fromMinorUnits(grossMinor),
+    clivoraNet: fromMinorUnits(grossMinor),
+    upworkNet: fromMinorUnits(grossMinor - upworkFreelancerFeeMinor),
+    upworkSaved: fromMinorUnits(upworkFreelancerFeeMinor),
+    fiverrNet: fromMinorUnits(grossMinor - fiverrFreelancerFeeMinor),
+    fiverrSaved: fromMinorUnits(fiverrFreelancerFeeMinor),
+    clivoraClientFee: 0,
+    upworkClientFee: fromMinorUnits(upworkClientFeeMinor),
+    fiverrClientFee: fromMinorUnits(fiverrClientFeeMinor),
+  };
+}
+
+export type MilestoneTemplateKind = "two_phase" | "three_phase";
+
+/**
+ * Generates a structured, dollar-exact milestone schedule string for proposal pitches.
+ */
+export function buildMilestoneSplitPlan(
+  totalAmount: number,
+  totalDays: number,
+  template: MilestoneTemplateKind,
+): string {
+  const safeDays = Number.isFinite(totalDays) && totalDays > 0 ? Math.round(totalDays) : 14;
+  const safeMinor = Math.max(0, toMinorUnits(totalAmount));
+  const hasAmount = safeMinor > 0;
+
+  if (template === "two_phase") {
+    const p1Minor = Math.round(safeMinor * 0.5);
+    const p2Minor = safeMinor - p1Minor;
+    const d1 = Math.max(1, Math.round(safeDays * 0.5));
+    const d2 = Math.max(1, safeDays - d1);
+    const fmt = (m: number) =>
+      hasAmount ? ` ($${fromMinorUnits(m).toLocaleString()} USD)` : " (50%)";
+    return [
+      `1. Kickoff & Core Implementation${fmt(p1Minor)} - Day 1 to Day ${d1}`,
+      `2. QA, Revisions & Production Handoff${fmt(p2Minor)} - Day ${d1 + 1} to Day ${d1 + d2}`,
+    ].join("\n");
+  }
+
+  const p1Minor = Math.round(safeMinor * 0.3);
+  const p2Minor = Math.round(safeMinor * 0.4);
+  const p3Minor = safeMinor - p1Minor - p2Minor;
+  const d1 = Math.max(1, Math.round(safeDays * 0.25));
+  const d2 = Math.max(1, Math.round(safeDays * 0.5));
+  const d3 = Math.max(1, safeDays - d1 - d2);
+  const fmt = (m: number, pct: string) =>
+    hasAmount ? ` ($${fromMinorUnits(m).toLocaleString()} USD)` : ` (${pct})`;
+  return [
+    `1. Architecture, Schema & Wireframes${fmt(p1Minor, "30%")} - Day 1 to Day ${d1}`,
+    `2. Core Build & Staging Demo${fmt(p2Minor, "40%")} - Day ${d1 + 1} to Day ${d1 + d2}`,
+    `3. Testing, Launch & Handover${fmt(p3Minor, "30%")} - Day ${d1 + d2 + 1} to Day ${d1 + d2 + d3}`,
+  ].join("\n");
 }

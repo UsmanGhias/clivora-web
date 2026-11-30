@@ -12,11 +12,10 @@ import {
   Lock,
   ArrowRight,
   Clock,
-  Briefcase,
-  ChevronRight,
   Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { calculateMarketplaceFeeAdvantage } from "@/lib/connect-proposals-shared";
 
 type MilestoneDetail = {
   id: string;
@@ -273,6 +272,16 @@ function EscrowCheckoutContent() {
             <span className="text-navy">Total Escrow Deposit</span>
             <span className="text-primary text-xl">${milestone.amount} {milestone.currency}</span>
           </div>
+          {(() => {
+            const savings = calculateMarketplaceFeeAdvantage(Number(milestone.amount) || 0);
+            if (savings.gross <= 0) return null;
+            return (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                You save <strong>${savings.upworkClientFee.toLocaleString()}</strong> vs Upwork client fees (7.99%) and{" "}
+                <strong>${savings.fiverrClientFee.toLocaleString()}</strong> vs Fiverr buyer fees (5.5%). Your freelancer receives 100%.
+              </div>
+            );
+          })()}
         </div>
       </div>
 

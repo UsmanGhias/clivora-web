@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { calculateMarketplaceFeeAdvantage } from "@/lib/connect-proposals-shared";
 import {
   CheckCircle2,
   DollarSign,
   Clock,
-  Briefcase,
   ShieldCheck,
   MessageSquare,
   Sparkles,
-  ExternalLink,
   Lock,
 } from "lucide-react";
 
@@ -122,6 +121,11 @@ export default async function ReviewProposalPage({
   const freelancerName = proposal.freelancer_name || "Verified Freelancer";
   const jobTitle = proposal.job_title || "Project Opportunity";
   const companyName = proposal.job_company || proposal.client_name || "Your Company";
+  const bidAmount = Number(proposal.amount || 0);
+  const feeAdvantage = calculateMarketplaceFeeAdvantage(bidAmount);
+  const peerId = proposal.freelancer_id || proposal.from_user_id || "";
+  const directMessagesHref = `/app/messages?to=${encodeURIComponent(peerId)}`;
+  const signupNextHref = `/signup?role=client&next=${encodeURIComponent("/app/proposals")}`;
 
   return (
     <main className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6">
@@ -212,21 +216,57 @@ export default async function ReviewProposalPage({
             </div>
           </div>
 
+          {feeAdvantage.gross > 0 && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950">
+              <p className="font-bold text-emerald-800">
+                Client Fee Savings on This Hire: $0.00 Clivora Fee
+              </p>
+              <p className="mt-1 text-emerald-900/90">
+                Hiring at ${feeAdvantage.gross.toLocaleString()} USD on Clivora saves up to $
+                {feeAdvantage.upworkClientFee.toLocaleString()} vs Upwork client marketplace fees (7.99%) or $
+                {feeAdvantage.fiverrClientFee.toLocaleString()} vs Fiverr buyer fees (5.5%), and your freelancer keeps 100%.
+              </p>
+            </div>
+          )}
+
           {/* CTA Actions */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3">
-            <Link
-              href={`/signup?role=client&next=/app/messages?to=${encodeURIComponent(proposal.freelancer_id || proposal.from_user_id || "")}`}
-              className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
-            >
-              <MessageSquare className="h-4 w-4" />
-              Accept & Start Direct Chat ($0 Fee)
-            </Link>
-            <Link
-              href="/signup?role=client"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              Post Another Job Free
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  href="/app/proposals"
+                  className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Review & Hire in Portal ($0 Fee)
+                </Link>
+                {peerId && (
+                  <Link
+                    href={directMessagesHref}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    Direct Chat
+                  </Link>
+                )}
+              </>
+            ) : (
+              <>
+                <Link
+                  href={signupNextHref}
+                  className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  Accept & Fund Escrow ($0 Fee)
+                </Link>
+                <Link
+                  href="/signup?role=client"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Post Another Job Free
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>
