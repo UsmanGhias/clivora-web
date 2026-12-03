@@ -50,15 +50,15 @@ const COMPARISON_ROWS = [
     clivoraWins: true,
   },
   {
-    feature: "Payment Method & Flow",
-    clivora: "Direct invoice settlement (Bank, ACH, Wise, Card)",
-    upwork: "Locked inside Upwork escrow ledger",
+    feature: "Payment Method & Escrow",
+    clivora: "0% fee Stripe milestone escrow OR direct invoice (Bank, ACH, Wise)",
+    upwork: "Mandatory Upwork escrow with 10% freelancer + up to 7.99% client fee",
     clivoraWins: true,
   },
   {
     feature: "Payout Release Timeline",
-    clivora: "Instant upon client payment (no hold)",
-    upwork: "5 to 14 days mandatory escrow hold",
+    clivora: "Instant on approval or direct payment (14-day review buffer on escrow)",
+    upwork: "5 to 14 days mandatory escrow hold on every contract",
     clivoraWins: true,
   },
   {
@@ -97,8 +97,8 @@ const FAQS = [
     a: "Upwork's Terms of Service enforce a non-circumvention rule requiring a formal conversion fee if transitioning a relationship originated on Upwork off-platform during the first two years. For independent clients you source directly, alumni contracts outside the compliance window, or inbound leads, Clivora provides the complete $0-fee operating system with zero lockouts.",
   },
   {
-    q: "How does Clivora protect against non-payment without an escrow lock?",
-    a: "Clivora provides structured contract drafting with milestone delivery schedules, clear acceptance criteria, and integrated invoice tracking. For large scopes, independent contractors work on upfront milestone deposits (e.g. 50% upfront, 50% on delivery), which is the enterprise industry standard.",
+    q: "How does Clivora protect both sides with escrow while keeping 0% fees?",
+    a: "Clivora gives you both options: optional Stripe-backed Milestone Escrow with a deterministic 14-day client review buffer and dispute pause at 0% platform fee, or direct client invoicing with structured SOWs and milestone schedules.",
   },
   {
     q: "Does Clivora have a public job board like Upwork?",

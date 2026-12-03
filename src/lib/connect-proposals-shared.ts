@@ -145,3 +145,33 @@ export function buildMilestoneSplitPlan(
     `3. Testing, Launch & Handover${fmt(p3Minor, "30%")} - Day ${d1 + d2 + 1} to Day ${d1 + d2 + d3}`,
   ].join("\n");
 }
+
+/**
+ * Formats a concise client read-receipt label for freelancer proposals.
+ */
+export function formatProposalReadReceipt(
+  isViewed?: boolean | null,
+  viewedAt?: string | null,
+  status?: string | null,
+): string | null {
+  const s = (status ?? "").toLowerCase();
+  if (!isViewed && s !== "viewed") return null;
+  if (viewedAt) {
+    const parsed = new Date(viewedAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      return `Opened by client (${parsed.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      })})`;
+    }
+  }
+  return "Opened by client";
+}
+
+/**
+ * Returns true while a client can still shortlist, hire, or decline a proposal.
+ */
+export function isProposalActionableByClient(status?: string | null): boolean {
+  const s = (status ?? "pending").toLowerCase();
+  return s === "pending" || s === "viewed" || s === "shortlisted";
+}

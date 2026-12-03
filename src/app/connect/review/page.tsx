@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { calculateMarketplaceFeeAdvantage } from "@/lib/connect-proposals-shared";
+import { ReviewProposalActions } from "@/components/connect/ReviewProposalActions";
 import {
   CheckCircle2,
   DollarSign,
@@ -127,6 +128,27 @@ export default async function ReviewProposalPage({
   const directMessagesHref = `/app/messages?to=${encodeURIComponent(peerId)}`;
   const signupNextHref = `/signup?role=client&next=${encodeURIComponent("/app/proposals")}`;
 
+  let canClientAct = false;
+  if (user && proposal.id) {
+    const { data: ownedProp } = await supabase
+      .from("connect_proposals")
+      .select("id, to_user_id, job_id")
+      .eq("id", proposal.id)
+      .maybeSingle();
+    if (ownedProp?.to_user_id === user.id) {
+      canClientAct = true;
+    } else if (proposal.job_id) {
+      const { data: ownedJob } = await supabase
+        .from("connect_jobs")
+        .select("id, posted_by, claimed_by")
+        .eq("id", proposal.job_id)
+        .maybeSingle();
+      if (ownedJob?.posted_by === user.id || ownedJob?.claimed_by === user.id) {
+        canClientAct = true;
+      }
+    }
+  }
+
   return (
     <main className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6">
       <div className="max-w-3xl mx-auto space-y-6">
@@ -230,44 +252,67 @@ export default async function ReviewProposalPage({
           )}
 
           {/* CTA Actions */}
-          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3">
-            {user ? (
-              <>
-                <Link
-                  href="/app/proposals"
-                  className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Review & Hire in Portal ($0 Fee)
+          {canClientAct ? (
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <ReviewProposalActions
+                proposalId={proposal.id}
+                initialStatus={proposal.status || "viewed"}
+                freelancerName={freelancerName}
+                amount={bidAmount}
+                currency={proposal.currency || "USD"}
+                peerId={peerId}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <Link href="/app/proposals" className="font-semibold text-teal-800 hover:underline">
+                  Manage all proposals in Client Portal
                 </Link>
                 {peerId && (
-                  <Link
-                    href={directMessagesHref}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                  >
-                    <MessageSquare className="h-4 w-4" />
-                    Direct Chat
+                  <Link href={directMessagesHref} className="font-semibold text-slate-700 hover:underline">
+                    Open Direct Chat
                   </Link>
                 )}
-              </>
-            ) : (
-              <>
-                <Link
-                  href={signupNextHref}
-                  className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  Accept & Fund Escrow ($0 Fee)
-                </Link>
-                <Link
-                  href="/signup?role=client"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                >
-                  Post Another Job Free
-                </Link>
-              </>
-            )}
-          </div>
+              </div>
+            </div>
+          ) : (
+            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3">
+              {user ? (
+                <>
+                  <Link
+                    href="/app/proposals"
+                    className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    Review & Hire in Portal ($0 Fee)
+                  </Link>
+                  {peerId && (
+                    <Link
+                      href={directMessagesHref}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <MessageSquare className="h-4 w-4" />
+                      Direct Chat
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Link
+                    href={signupNextHref}
+                    className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-800 transition-all text-center"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    Accept & Fund Escrow ($0 Fee)
+                  </Link>
+                  <Link
+                    href="/signup?role=client"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                  >
+                    Post Another Job Free
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </main>

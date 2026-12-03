@@ -3,6 +3,8 @@ import {
   buildMilestoneSplitPlan,
   calculateMarketplaceFeeAdvantage,
   formatJobBudgetBand,
+  formatProposalReadReceipt,
+  isProposalActionableByClient,
   proposalStatusLabel,
   resolveClientProposalTitle,
   resolveFreelancerProposalTitle,
@@ -109,5 +111,20 @@ describe("connect-proposals-shared", () => {
     expect(proposalStatusLabel("accepted")).toBe("Hired");
     expect(proposalStatusLabel("shortlisted")).toBe("Shortlisted");
     expect(proposalStatusLabel("pending")).toBe("Pending");
+  });
+
+  it("formats proposal read receipts and checks client actionability", () => {
+    expect(formatProposalReadReceipt(false, null, "pending")).toBeNull();
+    expect(formatProposalReadReceipt(true, null, "viewed")).toBe("Opened by client");
+    expect(formatProposalReadReceipt(false, null, "viewed")).toBe("Opened by client");
+    const withDate = formatProposalReadReceipt(true, "2026-12-01T12:00:00.000Z", "viewed");
+    expect(withDate).toContain("Opened by client (");
+
+    expect(isProposalActionableByClient("pending")).toBe(true);
+    expect(isProposalActionableByClient("viewed")).toBe(true);
+    expect(isProposalActionableByClient("shortlisted")).toBe(true);
+    expect(isProposalActionableByClient("accepted")).toBe(false);
+    expect(isProposalActionableByClient("declined")).toBe(false);
+    expect(isProposalActionableByClient("withdrawn")).toBe(false);
   });
 });

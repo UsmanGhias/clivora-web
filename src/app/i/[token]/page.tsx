@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ShieldCheck, CheckCircle2, ArrowRight, Briefcase } from "lucide-react";
+import { ShieldCheck, ArrowRight, Briefcase } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase-browser";
-import { site } from "@/lib/site";
+import { calculateMarketplaceFeeAdvantage } from "@/lib/connect-proposals-shared";
+import { PrintInvoiceButton } from "@/components/client/PrintInvoiceButton";
 
 type InvoiceShare = {
   invoice_number: string | null;
@@ -70,12 +71,13 @@ export default async function PublicInvoicePage({
   });
 
   const isPaid = (share.status || "").toLowerCase() === "paid";
+  const feeAdvantage = calculateMarketplaceFeeAdvantage(Number(share.total ?? 0));
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-12 text-slate-900 antialiased">
+    <main className="min-h-screen bg-slate-50 px-5 py-12 text-slate-900 antialiased print:bg-white print:py-4">
       <div className="mx-auto max-w-lg space-y-6">
         {/* Top Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Link href="/" className="inline-flex items-center gap-2">
             <span className="font-display text-lg font-extrabold tracking-tight text-navy">
               CLIVORA
@@ -84,7 +86,10 @@ export default async function PublicInvoicePage({
               0% Fee OS
             </span>
           </Link>
-          <span className="text-xs text-slate-500">Verified Client Invoice</span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs text-slate-500">Verified Client Invoice</span>
+            <PrintInvoiceButton />
+          </div>
         </div>
 
         {/* Invoice Summary Card */}
@@ -139,10 +144,17 @@ export default async function PublicInvoicePage({
               <span className="font-bold text-teal-800">$0.00 (0% added markup)</span>
             </div>
           </dl>
+
+          {feeAdvantage.gross > 0 && (
+            <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+              You save <strong>${feeAdvantage.upworkClientFee.toLocaleString()}</strong> in Upwork client fees (7.99%) and{" "}
+              <strong>${feeAdvantage.fiverrClientFee.toLocaleString()}</strong> in Fiverr buyer fees (5.5%) on this invoice.
+            </div>
+          )}
         </div>
 
         {/* Client Conversion Card (Turn Paying Clients into Clivora Users) */}
-        <div className="overflow-hidden rounded-3xl border border-teal-200/80 bg-gradient-to-br from-white via-teal-50/20 to-teal-100/30 p-6 shadow-xs space-y-4">
+        <div className="print:hidden overflow-hidden rounded-3xl border border-teal-200/80 bg-gradient-to-br from-white via-teal-50/20 to-teal-100/30 p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2">
             <Briefcase className="h-4 w-4 text-teal-700 shrink-0" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-teal-900">
