@@ -1,0 +1,142 @@
+import { calculateMarketplaceFeeAdvantage } from "@/lib/connect-proposals-shared";
+import { fromMinorUnits, toMinorUnits } from "@/lib/money";
+
+export type EscrowMilestoneInput = {
+  id: string;
+  amount: number | string | null | undefined;
+  status: string | null | undefined;
+  submitted_at?: string | null;
+};
+
+export type EscrowSummary = {
+  totalCount: number;
+  pendingAmount: number;
+  lockedAmount: number;
+  inReviewAmount: number;
+  releasedAmount: number;
+  disputedAmount: number;
+  totalVolume: number;
+  clientFeeSavedVsUpwork: number;
+  clientFeeSavedVsFiverr: number;
+  freelancerFeeSavedVsUpwork: number;
+  freelancerFeeSavedVsFiverr: number;
+};
+
+export type AutoReleaseCountdown = {
+  state: "active" | "elapsed" | "unknown";
+  daysLeft: number;
+  hoursLeft: number;
+  label: string;
+  autoReleaseAtIso: string | null;
+};
+
+const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Computes integer-minor-unit escrow totals and 0% fee savings across milestones.
+ */
+export function computeEscrowSummary(
+  milestones: ReadonlyArray<EscrowMilestoneInput>,
+): EscrowSummary {
+  let pendingMinor = 0;
+  let lockedMinor = 0;
+  let inReviewMinor = 0;
+  let releasedMinor = 0;
+  let disputedMinor = 0;
+  let totalMinor = 0;
+
+  for (const m of milestones) {
+    const amountMinor = Math.max(0, toMinorUnits(Number(m.amount ?? 0) || 0));
+    const status = String(m.status ?? "").toLowerCase();
+    totalMinor += amountMinor;
+
+    if (status === "pending" || status === "pending_funding") {
+      pendingMinor += amountMinor;
+    } else if (status === "funded") {
+      lockedMinor += amountMinor;
+    } else if (status === "submitted") {
+      inReviewMinor += amountMinor;
+    } else if (status === "released") {
+      releasedMinor += amountMinor;
+    } else if (status === "disputed") {
+      disputedMinor += amountMinor;
+    }
+  }
+
+  const totalVolume = fromMinorUnits(totalMinor);
+  const feeAdvantage = calculateMarketplaceFeeAdvantage(totalVolume);
+
+  return {
+    totalCount: milestones.length,
+    pendingAmount: fromMinorUnits(pendingMinor),
+    lockedAmount: fromMinorUnits(lockedMinor),
+    inReviewAmount: fromMinorUnits(inReviewMinor),
+    releasedAmount: fromMinorUnits(releasedMinor),
+    disputedAmount: fromMinorUnits(disputedMinor),
+    totalVolume,
+    clientFeeSavedVsUpwork: feeAdvantage.upworkClientFee,
+    clientFeeSavedVsFiverr: feeAdvantage.fiverrClientFee,
+    freelancerFeeSavedVsUpwork: feeAdvantage.upworkSaved,
+    freelancerFeeSavedVsFiverr: feeAdvantage.fiverrSaved,
+  };
+}
+
+/**
+ * Computes remaining time in the deterministic 14-day review window from `submittedAt`.
+ */
+export function getAutoReleaseCountdown(
+  submittedAt: string | null | undefined,
+  nowMs: number = Date.now(),
+): AutoReleaseCountdown {
+  if (!submittedAt) {
+    return {
+      state: "unknown",
+      daysLeft: 0,
+      hoursLeft: 0,
+      label: "14-Day Auto-Release Active",
+      autoReleaseAtIso: null,
+    };
+  }
+
+  const submittedMs = Date.parse(submittedAt);
+  if (Number.isNaN(submittedMs)) {
+    return {
+      state: "unknown",
+      daysLeft: 0,
+      hoursLeft: 0,
+      label: "14-Day Auto-Release Active",
+      autoReleaseAtIso: null,
+    };
+  }
+
+  const deadlineMs = submittedMs + FOURTEEN_DAYS_MS;
+  const remainingMs = deadlineMs - nowMs;
+  const autoReleaseAtIso = new Date(deadlineMs).toISOString();
+
+  if (remainingMs <= 0) {
+    return {
+      state: "elapsed",
+      daysLeft: 0,
+      hoursLeft: 0,
+      label: "14-day window elapsed - ready for release",
+      autoReleaseAtIso,
+    };
+  }
+
+  const totalHours = Math.floor(remainingMs / (60 * 60 * 1000));
+  const daysLeft = Math.floor(totalHours / 24);
+  const hoursLeft = totalHours % 24;
+
+  const label =
+    daysLeft > 0
+      ? `${daysLeft}d ${hoursLeft}h left in 14-day review`
+      : `${Math.max(1, hoursLeft)}h left in 14-day review`;
+
+  return {
+    state: "active",
+    daysLeft,
+    hoursLeft,
+    label,
+    autoReleaseAtIso,
+  };
+}

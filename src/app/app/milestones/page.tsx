@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Landmark,
@@ -17,6 +17,10 @@ import {
   Filter,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import {
+  computeEscrowSummary,
+  getAutoReleaseCountdown,
+} from "@/lib/milestones-shared";
 import { cn } from "@/lib/utils";
 
 type Milestone = {
@@ -182,6 +186,11 @@ export default function MilestonesPage() {
     }
   };
 
+  const escrowSummary = useMemo(
+    () => computeEscrowSummary(milestones),
+    [milestones],
+  );
+
   const filtered = milestones.filter((m) => {
     if (activeFilter === "all") return true;
     if (activeFilter === "pending") return m.status === "pending_funding" || m.status === "pending";
@@ -254,6 +263,53 @@ export default function MilestonesPage() {
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 flex items-center gap-3">
           <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600" />
           <span>{actionError}</span>
+        </div>
+      )}
+
+      {!loading && milestones.length > 0 && (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-border bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">
+                Pending Deposit
+              </p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-amber-700">
+                ${escrowSummary.pendingAmount.toLocaleString()}
+              </p>
+              <p className="mt-0.5 text-xs text-text-secondary">Awaiting client funding</p>
+            </div>
+            <div className="rounded-2xl border border-border bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">
+                Locked in Escrow
+              </p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-navy">
+                ${(escrowSummary.lockedAmount + escrowSummary.inReviewAmount).toLocaleString()}
+              </p>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                Protected (${escrowSummary.inReviewAmount.toLocaleString()} under review)
+              </p>
+            </div>
+            <div className="rounded-2xl border border-border bg-white p-4 shadow-2xs">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">
+                Released (0% Fee)
+              </p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-emerald-700">
+                ${escrowSummary.releasedAmount.toLocaleString()}
+              </p>
+              <p className="mt-0.5 text-xs text-text-secondary">Paid out with $0 cut</p>
+            </div>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-2xs">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+                0% Fee Savings
+              </p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-emerald-900">
+                ${(isClient ? escrowSummary.clientFeeSavedVsUpwork : escrowSummary.freelancerFeeSavedVsUpwork).toLocaleString()}
+              </p>
+              <p className="mt-0.5 text-xs text-emerald-800">
+                Saved vs Upwork ({isClient ? "7.99% buyer fee" : "10% commission"})
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
@@ -345,17 +401,20 @@ export default function MilestonesPage() {
                 </div>
 
                 {/* Status Guidance Banner */}
-                {m.status === "submitted" && m.submitted_at && (
-                  <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/60 p-3 text-xs text-purple-900 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-purple-600 shrink-0" />
-                      <span>
-                        Deliverable submitted on {new Date(m.submitted_at).toLocaleDateString()}. Client has 14 days to review.
-                      </span>
+                {m.status === "submitted" && m.submitted_at && (() => {
+                  const countdown = getAutoReleaseCountdown(m.submitted_at);
+                  return (
+                    <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/60 p-3 text-xs text-purple-900 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-purple-600 shrink-0" />
+                        <span>
+                          Deliverable submitted on {new Date(m.submitted_at).toLocaleDateString()}. Client has 14 days to review.
+                        </span>
+                      </div>
+                      <span className="font-bold text-purple-700">{countdown.label}</span>
                     </div>
-                    <span className="font-bold text-purple-700">14-Day Auto-Release Active</span>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Actions */}
                 <div className="mt-5 border-t border-border/60 pt-4 flex flex-wrap items-center justify-end gap-2.5">

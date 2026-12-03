@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   CreditCard,
   ArrowRight,
+  Landmark,
+  ShieldCheck,
 } from "lucide-react";
 import {
   ClientCard,
@@ -22,6 +24,10 @@ import {
   ClientStatusPill,
   money,
 } from "@/components/client/ui";
+import {
+  buildClientInvoicesCsv,
+  deriveClientInvoiceActivity,
+} from "@/lib/client-portal-helpers";
 import { cn } from "@/lib/utils";
 
 export type ClientInvoiceRow = {
@@ -74,6 +80,18 @@ function daysOverdue(due?: string | null) {
 export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
   const [query, setQuery] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [currencyFilter, setCurrencyFilter] = useState("all");
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+
+  const currencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) {
+      const c = (r.currency || "USD").trim().toUpperCase();
+      if (c) set.add(c);
+    }
+    return Array.from(set).sort();
+  }, [rows]);
 
   const counts = useMemo(() => {
     const c = { all: rows.length, paid: 0, pending: 0, overdue: 0, draft: 0 };
@@ -101,6 +119,8 @@ export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
       if (tab !== "all" && bucket(r.status) !== tab) return false;
+      const curr = (r.currency || "USD").trim().toUpperCase();
+      if (currencyFilter !== "all" && curr !== currencyFilter) return false;
       if (!q) return true;
       const hay = [
         r.invoice_number,
@@ -113,14 +133,33 @@ export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [rows, tab, query]);
+  }, [rows, tab, currencyFilter, query]);
 
-  const activities = [
-    { title: "Payment made", detail: "Invoice marked paid", time: "2h ago", tone: "green" as const },
-    { title: "Invoice sent", detail: "New invoice shared", time: "1d ago", tone: "blue" as const },
-    { title: "Payment overdue", detail: "Follow up needed", time: "2d ago", tone: "red" as const },
-    { title: "Invoice viewed", detail: "Freelancer opened link", time: "3d ago", tone: "slate" as const },
-  ];
+  const activities = useMemo(() => deriveClientInvoiceActivity(rows), [rows]);
+
+  function handleCycleStatus() {
+    const idx = TABS.findIndex((t) => t.key === tab);
+    const next = TABS[(idx + 1) % TABS.length];
+    setTab(next.key);
+  }
+
+  function handleExportCsv() {
+    if (filtered.length === 0) {
+      setExportNotice("No invoices to export in this view.");
+      return;
+    }
+    const csv = buildClientInvoicesCsv(filtered);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `clivora-client-invoices-${tab}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setExportNotice(`Exported ${filtered.length} invoice${filtered.length === 1 ? "" : "s"} to CSV.`);
+  }
 
   return (
     <div className="space-y-6 pb-10">
@@ -185,25 +224,70 @@ export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-secondary"
+                  onClick={() => setShowFilters((v) => !v)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition",
+                    showFilters || currencyFilter !== "all"
+                      ? "border-client-accent bg-client-surface text-navy"
+                      : "border-border text-text-secondary hover:bg-slate-50",
+                  )}
                 >
                   <Filter className="h-3.5 w-3.5" />
-                  Filters
+                  Filters{currencyFilter !== "all" ? ` (${currencyFilter})` : ""}
                 </button>
                 <button
                   type="button"
-                  className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-secondary"
+                  onClick={handleCycleStatus}
+                  className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-secondary hover:bg-slate-50"
                 >
-                  Status
+                  Status: {TABS.find((t) => t.key === tab)?.label}
                 </button>
                 <button
                   type="button"
-                  className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-secondary"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-navy hover:bg-client-surface"
                 >
-                  Export
+                  <Download className="h-3.5 w-3.5" />
+                  Export CSV
                 </button>
               </div>
             </div>
+
+            {showFilters && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-slate-50/70 px-3 py-2.5 text-xs">
+                <span className="font-semibold text-navy">Currency:</span>
+                <select
+                  aria-label="Filter by currency"
+                  value={currencyFilter}
+                  onChange={(e) => setCurrencyFilter(e.target.value)}
+                  className="rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy"
+                >
+                  <option value="all">All currencies</option>
+                  {currencies.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                {(currencyFilter !== "all" || tab !== "all" || query) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrencyFilter("all");
+                      setTab("all");
+                      setQuery("");
+                    }}
+                    className="ml-auto font-semibold text-client-accent hover:underline"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
+            )}
+
+            {exportNotice && (
+              <p className="mt-2 text-xs font-semibold text-emerald-700">{exportNotice}</p>
+            )}
 
             <div className="mt-4 flex gap-1 overflow-x-auto border-b border-border">
               {TABS.map((t) => (
@@ -335,7 +419,9 @@ export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
             )}
 
             <p className="mt-4 text-xs text-text-muted">
-              Showing 1 to {Math.min(5, filtered.length)} of {filtered.length} invoices
+              {filtered.length === 0
+                ? "Showing 0 invoices"
+                : `Showing 1 to ${filtered.length} of ${filtered.length} invoice${filtered.length === 1 ? "" : "s"}`}
             </p>
           </ClientCard>
         </div>
@@ -374,36 +460,69 @@ export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
           </ClientCard>
 
           <ClientCard title="Recent activity">
-            <ul className="space-y-3">
-              {activities.map((a) => (
-                <li key={a.title} className="flex gap-3">
-                  <span
-                    className={cn(
-                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                      a.tone === "green" && "bg-emerald-50 text-emerald-700",
-                      a.tone === "blue" && "bg-sky-50 text-sky-700",
-                      a.tone === "red" && "bg-red-50 text-red-700",
-                      a.tone === "slate" && "bg-client-surface text-client-accent",
-                    )}
-                  >
-                    {a.tone === "red" ? (
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                    ) : (
-                      <FileText className="h-3.5 w-3.5" />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-navy">{a.title}</p>
-                    <p className="text-xs text-text-muted">{a.detail}</p>
-                  </div>
-                  <span className="shrink-0 text-[10px] text-text-muted">{a.time}</span>
-                </li>
-              ))}
-            </ul>
+            {activities.length === 0 ? (
+              <p className="text-xs text-text-secondary">
+                Invoice updates will appear here once a freelancer shares an invoice with you.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {activities.map((a) => (
+                  <li key={a.id} className="flex gap-3">
+                    <span
+                      className={cn(
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                        a.tone === "green" && "bg-emerald-50 text-emerald-700",
+                        a.tone === "blue" && "bg-sky-50 text-sky-700",
+                        a.tone === "red" && "bg-red-50 text-red-700",
+                        a.tone === "amber" && "bg-amber-50 text-amber-800",
+                        a.tone === "slate" && "bg-client-surface text-client-accent",
+                      )}
+                    >
+                      {a.tone === "red" ? (
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-navy">{a.title}</p>
+                      <p className="truncate text-xs text-text-muted">{a.detail}</p>
+                    </div>
+                    <span className="shrink-0 text-[10px] text-text-muted">{a.time}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </ClientCard>
 
           <ClientCard title="Quick actions">
             <ul className="space-y-2">
+              <li>
+                <Link
+                  href="/app/milestones"
+                  className="flex items-center justify-between rounded-xl border border-border px-3 py-2.5 text-sm font-semibold text-navy hover:bg-client-surface"
+                >
+                  <span className="flex items-center gap-2">
+                    <Landmark className="h-4 w-4 text-client-accent" />
+                    Fund &amp; release escrow
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-text-muted" />
+                </Link>
+                <p className="mt-1 pl-3 text-[11px] text-text-muted">0% platform fee milestone protection</p>
+              </li>
+              <li>
+                <Link
+                  href="/app/proposals"
+                  className="flex items-center justify-between rounded-xl border border-border px-3 py-2.5 text-sm font-semibold text-navy hover:bg-client-surface"
+                >
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-client-accent" />
+                    Review proposals
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-text-muted" />
+                </Link>
+                <p className="mt-1 pl-3 text-[11px] text-text-muted">Compare bids and hire talent</p>
+              </li>
               <li>
                 <Link
                   href="/app/connect/manage"
@@ -411,11 +530,11 @@ export function ClientInvoicesPanel({ rows }: { rows: ClientInvoiceRow[] }) {
                 >
                   <span className="flex items-center gap-2">
                     <FileText className="h-4 w-4 text-client-accent" />
-                    Create invoice
+                    Post a project brief
                   </span>
                   <ArrowRight className="h-4 w-4 text-text-muted" />
                 </Link>
-                <p className="mt-1 pl-3 text-[11px] text-text-muted">Bill a freelancer</p>
+                <p className="mt-1 pl-3 text-[11px] text-text-muted">Receive proposals in minutes</p>
               </li>
               <li>
                 <Link

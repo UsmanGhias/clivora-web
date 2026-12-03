@@ -6,7 +6,6 @@ import {
   FolderKanban,
   Plus,
   Search,
-  MoreHorizontal,
   Headphones,
   Pause,
   CheckCircle2,
@@ -14,6 +13,9 @@ import {
   FileText,
   ShoppingCart,
   Smartphone,
+  ShieldCheck,
+  Landmark,
+  AlertCircle,
 } from "lucide-react";
 import {
   ClientCard,
@@ -25,6 +27,8 @@ import {
   money,
 } from "@/components/client/ui";
 import { DonutChart } from "@/components/dashboard/DonutChart";
+import { deriveClientProjectActivity } from "@/lib/client-portal-helpers";
+import { calculateMarketplaceFeeAdvantage } from "@/lib/connect-proposals-shared";
 import { cn } from "@/lib/utils";
 
 export type ClientProjectRow = {
@@ -78,6 +82,18 @@ const ICONS = [ShoppingCart, Smartphone, FolderKanban, FileText];
 export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
   const [query, setQuery] = useState("");
+  const [freelancerFilter, setFreelancerFilter] = useState("all");
+
+  const freelancerOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const r of rows) {
+      const label =
+        r.freelancer_name ||
+        (r.freelancer_email ? r.freelancer_email.split("@")[0] : "");
+      if (label.trim()) names.add(label.trim());
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [rows]);
 
   const counts = useMemo(() => {
     const c = {
@@ -95,11 +111,21 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
   }, [rows]);
 
   const totalBudget = rows.reduce((s, r) => s + (Number(r.budget) || 0), 0);
+  const feeAdvantage = useMemo(
+    () => calculateMarketplaceFeeAdvantage(totalBudget),
+    [totalBudget],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
       if (tab !== "all" && normalize(r.status) !== tab) return false;
+      const freelancerLabel =
+        r.freelancer_name ||
+        (r.freelancer_email ? r.freelancer_email.split("@")[0] : "");
+      if (freelancerFilter !== "all" && freelancerLabel.trim() !== freelancerFilter) {
+        return false;
+      }
       if (!q) return true;
       const hay = [r.project_name, r.freelancer_email, r.freelancer_name, r.client_company]
         .filter(Boolean)
@@ -107,7 +133,7 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [rows, tab, query]);
+  }, [rows, tab, freelancerFilter, query]);
 
   const slices = [
     { name: "In Progress", value: counts.in_progress || 1, color: "#0EA5E9" },
@@ -116,18 +142,13 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
     { name: "Cancelled", value: counts.cancelled || 0, color: "#DC2626" },
   ].filter((x) => x.value > 0);
 
-  const activity = [
-    { title: "Milestone completed", icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-700", time: "2h ago" },
-    { title: "New message", icon: MessageSquare, tone: "bg-sky-50 text-sky-700", time: "5h ago" },
-    { title: "Invoice paid", icon: FileText, tone: "bg-emerald-50 text-emerald-700", time: "1d ago" },
-    { title: "Project on hold", icon: Pause, tone: "bg-amber-50 text-amber-800", time: "2d ago" },
-  ];
+  const activity = useMemo(() => deriveClientProjectActivity(rows), [rows]);
 
   return (
     <div className="space-y-6 pb-10">
       <ClientPageHeader
         title="Work / Projects"
-        subtitle="Manage all projects shared with you. Track progress, manage budgets, and collaborate with your team."
+        subtitle="Manage all projects shared with you. Track progress, manage escrow milestones, and collaborate at 0% platform fee."
         icon={FolderKanban}
         actions={
           <>
@@ -135,6 +156,10 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
               <Plus className="h-4 w-4" />
               New project
             </ClientPrimaryButton>
+            <ClientOutlineButton href="/app/milestones">
+              <Landmark className="h-4 w-4" />
+              Escrow &amp; milestones
+            </ClientOutlineButton>
             <ClientOutlineButton href="/app/connect">$ Find freelancers</ClientOutlineButton>
           </>
         }
@@ -216,13 +241,44 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
                 className="w-full rounded-xl border border-border bg-surface py-2.5 pl-10 pr-3 text-sm"
               />
             </div>
-            <select className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-text-secondary">
-              <option>All clients</option>
+            <select
+              aria-label="Filter by freelancer"
+              value={freelancerFilter}
+              onChange={(e) => setFreelancerFilter(e.target.value)}
+              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-text-secondary"
+            >
+              <option value="all">All freelancers</option>
+              {freelancerOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
             </select>
-            <select className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-text-secondary">
-              <option>All status</option>
+            <select
+              aria-label="Filter by status"
+              value={tab}
+              onChange={(e) => setTab(e.target.value as (typeof TABS)[number]["key"])}
+              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-text-secondary"
+            >
+              {TABS.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label}
+                </option>
+              ))}
             </select>
           </div>
+
+          {totalBudget > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-950">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <ShieldCheck className="h-4 w-4 text-emerald-700" />
+                0% Client Marketplace Fee across {money(totalBudget, 0)} in active project budgets
+              </span>
+              <span className="font-bold text-emerald-800">
+                Saves up to ${feeAdvantage.upworkClientFee.toLocaleString()} vs Upwork (7.99%)
+              </span>
+            </div>
+          )}
 
           {filtered.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center">
@@ -281,7 +337,7 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
                         <span className="text-xs font-semibold text-text-muted">{pct}%</span>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-4 sm:flex-col sm:items-end">
+                    <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
                       <div className="text-right">
                         <p className="font-bold text-navy">
                           {r.budget != null ? money(Number(r.budget), 0) : "-"}
@@ -290,13 +346,22 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
                           Due {formatDate(r.due_date || r.updated_at)}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        className="rounded-lg p-2 text-text-muted hover:bg-client-surface"
-                        aria-label="More"
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          href="/app/milestones"
+                          className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-navy hover:bg-client-surface"
+                        >
+                          Milestones
+                        </Link>
+                        <Link
+                          href="/app/messages"
+                          className="rounded-lg border border-border p-1.5 text-text-secondary hover:bg-client-surface"
+                          title="Open messages"
+                          aria-label="Open messages"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </li>
                 );
@@ -320,22 +385,44 @@ export function ClientProjectsPanel({ rows }: { rows: ClientProjectRow[] }) {
           </Link>
 
           <ClientCard title="Recent activity">
-            <ul className="space-y-3">
-              {activity.map((a) => {
-                const Icon = a.icon;
-                return (
-                  <li key={a.title} className="flex gap-3">
-                    <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", a.tone)}>
-                      <Icon className="h-3.5 w-3.5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-navy">{a.title}</p>
-                    </div>
-                    <span className="text-[10px] text-text-muted">{a.time}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            {activity.length === 0 ? (
+              <p className="text-xs text-text-secondary">
+                Project updates will appear here once a freelancer shares a workspace with you.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {activity.map((a) => {
+                  const Icon =
+                    a.tone === "green"
+                      ? CheckCircle2
+                      : a.tone === "amber"
+                        ? Pause
+                        : a.tone === "red"
+                          ? AlertCircle
+                          : FolderKanban;
+                  const iconTone =
+                    a.tone === "green"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : a.tone === "amber"
+                        ? "bg-amber-50 text-amber-800"
+                        : a.tone === "red"
+                          ? "bg-red-50 text-red-700"
+                          : "bg-sky-50 text-sky-700";
+                  return (
+                    <li key={a.id} className="flex gap-3">
+                      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", iconTone)}>
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-navy">{a.title}</p>
+                        <p className="truncate text-xs text-text-muted">{a.detail}</p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-text-muted">{a.time}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </ClientCard>
 
           <ClientCard>
