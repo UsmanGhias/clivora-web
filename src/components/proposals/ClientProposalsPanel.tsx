@@ -21,7 +21,10 @@ import { createClient } from "@/lib/supabase/client";
 import {
   calculateMarketplaceFeeAdvantage,
   proposalStatusLabel,
+  sortProposals,
+  summarizeClientProposals,
   type ProposalRow,
+  type ProposalSortOrder,
 } from "@/lib/connect-proposals-shared";
 import { parseConnectCreditError } from "@/lib/connect-credits";
 import { cn } from "@/lib/utils";
@@ -58,6 +61,7 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("all");
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<ProposalSortOrder>("newest");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -86,7 +90,7 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return proposals.filter((p) => {
+    const matching = proposals.filter((p) => {
       if (tab !== "all" && statusBucket(p.status) !== tab) return false;
       if (!q) return true;
       const hay = [p.from_name, p.from_headline, p.need_title, p.message]
@@ -95,19 +99,19 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [proposals, tab, query]);
+    return sortProposals(matching, sortBy);
+  }, [proposals, tab, query, sortBy]);
 
   const selectedProposals = useMemo(
     () => proposals.filter((p) => selectedIds.includes(p.id)),
     [proposals, selectedIds],
   );
 
-  const avgBid =
-    proposals.length > 0
-      ? Math.round(
-          proposals.reduce((s, p) => s + (Number(p.amount) || 0), 0) / proposals.length,
-        )
-      : 0;
+  const proposalSummary = useMemo(
+    () => summarizeClientProposals(proposals),
+    [proposals],
+  );
+  const avgBid = Math.round(proposalSummary.averageBid);
 
   async function runAction(id: string, action: "accept" | "decline" | "shortlist") {
     setBusyId(id);
@@ -178,14 +182,27 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
                 {t} ({counts[t as keyof typeof counts] ?? 0})
               </button>
             ))}
-            <div className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-1.5">
-              <Search className="h-3.5 w-3.5 text-text-muted" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search proposals…"
-                className="w-40 bg-transparent text-sm outline-none"
-              />
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Sort proposals"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as ProposalSortOrder)}
+                className="rounded-xl border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy outline-none"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="lowest_bid">Sort: Lowest bid</option>
+                <option value="fastest">Sort: Fastest delivery</option>
+                <option value="highest_bid">Sort: Highest bid</option>
+              </select>
+              <div className="flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-1.5">
+                <Search className="h-3.5 w-3.5 text-text-muted" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search proposals…"
+                  className="w-40 bg-transparent text-sm outline-none"
+                />
+              </div>
             </div>
           </div>
 
@@ -391,11 +408,23 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
 
         <aside className="space-y-4">
           <ClientCard title="Proposal insights">
-            <ul className="space-y-4 text-sm">
+            <ul className="space-y-3 text-sm">
               <li className="flex justify-between">
                 <span className="text-text-secondary">Avg. bid</span>
                 <span className="font-bold text-navy">{money(avgBid, 0)}</span>
               </li>
+              {proposalSummary.lowestBid > 0 && (
+                <li className="flex justify-between">
+                  <span className="text-text-secondary">Lowest bid</span>
+                  <span className="font-bold text-navy">{money(proposalSummary.lowestBid, 0)}</span>
+                </li>
+              )}
+              {proposalSummary.fastestDays !== null && (
+                <li className="flex justify-between">
+                  <span className="text-text-secondary">Fastest delivery</span>
+                  <span className="font-bold text-navy">{proposalSummary.fastestDays} days</span>
+                </li>
+              )}
               <li className="flex justify-between">
                 <span className="text-text-secondary">Pending</span>
                 <span className="font-bold text-navy">{counts.pending}</span>
@@ -405,6 +434,14 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
                 <span className="font-bold text-navy">{counts.hired}</span>
               </li>
             </ul>
+            {proposalSummary.maxClientSavingsVsUpwork > 0 && (
+              <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2.5 text-xs text-emerald-900">
+                <p className="font-bold text-emerald-800">$0 Client Fee Guarantee</p>
+                <p className="mt-0.5 text-[11px]">
+                  Save up to ${proposalSummary.maxClientSavingsVsUpwork.toLocaleString()} vs Upwork (7.99%) on your top bid.
+                </p>
+              </div>
+            )}
           </ClientCard>
 
           <ClientCard title="Quick actions">
@@ -513,6 +550,15 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
                         <p className="mt-1 text-xs text-slate-600 font-medium">
                           Delivery: {p.timeline_days ?? "-"} days
                         </p>
+                        {(() => {
+                          const adv = calculateMarketplaceFeeAdvantage(Number(p.amount ?? 0));
+                          if (adv.upworkClientFee <= 0) return null;
+                          return (
+                            <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                              Save ${adv.upworkClientFee.toLocaleString()} vs Upwork ($0 fee)
+                            </p>
+                          );
+                        })()}
                       </div>
 
                       <div className="rounded-xl bg-white p-3 border border-slate-200/70 shadow-2xs">

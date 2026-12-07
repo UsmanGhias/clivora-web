@@ -140,3 +140,65 @@ export function getAutoReleaseCountdown(
     autoReleaseAtIso,
   };
 }
+
+export type MilestoneCsvInput = {
+  id: string;
+  title?: string | null;
+  counterpart_name?: string | null;
+  amount: number | string | null | undefined;
+  currency?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+  submitted_at?: string | null;
+  released_at?: string | null;
+};
+
+function escapeCsvCell(value: string): string {
+  const safe = value.replace(/\r?\n/g, " ");
+  const neutralized = /^[=+\-@\t\r]/.test(safe) ? `'${safe}` : safe;
+  if (/[",]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+/**
+ * Exports milestone and 0%-fee escrow ledger records as a spreadsheet-safe CSV.
+ */
+export function buildMilestonesCsv(
+  milestones: ReadonlyArray<MilestoneCsvInput>,
+): string {
+  const header = [
+    "Milestone ID",
+    "Title",
+    "Counterpart",
+    "Currency",
+    "Amount",
+    "Clivora Fee",
+    "Status",
+    "Created At",
+    "Submitted At",
+    "Released At",
+  ].join(",");
+
+  const lines = milestones.map((m) => {
+    const amountMinor = Math.max(0, toMinorUnits(Number(m.amount ?? 0) || 0));
+    const amountStr = fromMinorUnits(amountMinor).toFixed(2);
+    return [
+      m.id,
+      m.title || "Contract Milestone",
+      m.counterpart_name || "",
+      (m.currency || "USD").toUpperCase(),
+      amountStr,
+      "0.00",
+      (m.status || "pending").toLowerCase(),
+      m.created_at || "",
+      m.submitted_at || "",
+      m.released_at || "",
+    ]
+      .map((cell) => escapeCsvCell(String(cell)))
+      .join(",");
+  });
+
+  return [header, ...lines].join("\n");
+}

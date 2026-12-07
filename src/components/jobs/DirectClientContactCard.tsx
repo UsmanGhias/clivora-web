@@ -297,6 +297,14 @@ Best regards,`;
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">✓</span>
             <span>Integrated invoicing, CRM & timesheets</span>
           </div>
+          <div className="pt-1">
+            <Link
+              href="/compare/upwork"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 hover:text-teal-950 underline underline-offset-2"
+            >
+              Compare Clivora 0% fee vs Upwork (10%) &amp; Fiverr (20%) &rarr;
+            </Link>
+          </div>
         </div>
       </div>
 

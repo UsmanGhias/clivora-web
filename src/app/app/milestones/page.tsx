@@ -14,10 +14,12 @@ import {
   Send,
   Check,
   ChevronRight,
+  Download,
   Filter,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  buildMilestonesCsv,
   computeEscrowSummary,
   getAutoReleaseCountdown,
 } from "@/lib/milestones-shared";
@@ -50,6 +52,7 @@ export default function MilestonesPage() {
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // Submission modal state
@@ -201,6 +204,26 @@ export default function MilestonesPage() {
     return true;
   });
 
+  const handleExportCsv = () => {
+    if (filtered.length === 0) {
+      setExportNotice("No milestones to export in this view.");
+      return;
+    }
+    const csv = buildMilestonesCsv(filtered);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `clivora-escrow-milestones-${activeFilter}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setExportNotice(
+      `Exported ${filtered.length} milestone${filtered.length === 1 ? "" : "s"} to CSV ($0 fee ledger).`,
+    );
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "pending_funding":
@@ -257,7 +280,21 @@ export default function MilestonesPage() {
             Manage contract deliverables, escrow funding, and deterministic 14-day auto-release with 0% platform fees.
           </p>
         </div>
+        {!loading && milestones.length > 0 && (
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-semibold text-navy shadow-2xs hover:bg-slate-50 transition sm:self-auto"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Ledger CSV
+          </button>
+        )}
       </div>
+
+      {exportNotice && (
+        <p className="text-xs font-semibold text-emerald-700">{exportNotice}</p>
+      )}
 
       {actionError && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 flex items-center gap-3">

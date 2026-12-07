@@ -110,8 +110,8 @@ export default function InvoiceGeneratorPage() {
             <div className="mt-4 space-y-4 text-sm sm:text-base leading-relaxed text-slate-600">
               <p>
                 Sending clear, structured invoices is the single most effective way to eliminate payment delays.
-                Clients with automated accounts payable departments require specific identifiers—including sequential
-                invoice numbers, itemized scopes of work, and clear payment rails—before releasing funds.
+                Clients with automated accounts payable departments require specific identifiers (including sequential
+                invoice numbers, itemized scopes of work, and clear payment rails) before releasing funds.
               </p>
               <p>
                 By providing payment instructions and clear due dates (such as Net 14 or Net 30) directly on the document,

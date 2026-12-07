@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeEscrowSummary, getAutoReleaseCountdown } from "./milestones-shared";
+import {
+  buildMilestonesCsv,
+  computeEscrowSummary,
+  getAutoReleaseCountdown,
+} from "./milestones-shared";
 
 describe("computeEscrowSummary", () => {
   it("totals milestones in exact minor units and computes 0% fee savings", () => {
@@ -62,5 +66,29 @@ describe("getAutoReleaseCountdown", () => {
   it("falls back safely when submittedAt is missing or invalid", () => {
     expect(getAutoReleaseCountdown(null).state).toBe("unknown");
     expect(getAutoReleaseCountdown("not-a-date").state).toBe("unknown");
+  });
+});
+
+describe("buildMilestonesCsv", () => {
+  it("exports 0% fee ledger rows and neutralizes spreadsheet formulas", () => {
+    const csv = buildMilestonesCsv([
+      {
+        id: "ms-1",
+        title: "=CMD('calc')",
+        counterpart_name: "Acme, Inc.",
+        amount: 1500.5,
+        currency: "usd",
+        status: "released",
+        created_at: "2026-12-01T00:00:00.000Z",
+        submitted_at: "2026-12-02T00:00:00.000Z",
+        released_at: "2026-12-03T00:00:00.000Z",
+      },
+    ]);
+    const lines = csv.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("Clivora Fee");
+    expect(lines[1]).toContain("'=CMD('calc')");
+    expect(lines[1]).toContain('"Acme, Inc."');
+    expect(lines[1]).toContain(",USD,1500.50,0.00,released,");
   });
 });

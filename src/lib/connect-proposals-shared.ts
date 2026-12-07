@@ -175,3 +175,106 @@ export function isProposalActionableByClient(status?: string | null): boolean {
   const s = (status ?? "pending").toLowerCase();
   return s === "pending" || s === "viewed" || s === "shortlisted";
 }
+
+export type ProposalSortOrder = "newest" | "lowest_bid" | "highest_bid" | "fastest";
+
+/**
+ * Sorts proposals deterministically by recency, bid amount, or delivery timeline.
+ */
+export function sortProposals<T extends ProposalRow>(
+  proposals: ReadonlyArray<T>,
+  sortBy: ProposalSortOrder,
+): T[] {
+  const copy = [...proposals];
+  if (sortBy === "newest") {
+    return copy.sort((a, b) => {
+      const ta = Date.parse(a.created_at ?? "") || 0;
+      const tb = Date.parse(b.created_at ?? "") || 0;
+      return tb - ta;
+    });
+  }
+  if (sortBy === "lowest_bid") {
+    return copy.sort((a, b) => {
+      const ba = Number(a.amount ?? 0);
+      const bb = Number(b.amount ?? 0);
+      if (ba !== bb) return ba - bb;
+      return (Date.parse(b.created_at ?? "") || 0) - (Date.parse(a.created_at ?? "") || 0);
+    });
+  }
+  if (sortBy === "highest_bid") {
+    return copy.sort((a, b) => {
+      const ba = Number(a.amount ?? 0);
+      const bb = Number(b.amount ?? 0);
+      if (bb !== ba) return bb - ba;
+      return (Date.parse(b.created_at ?? "") || 0) - (Date.parse(a.created_at ?? "") || 0);
+    });
+  }
+  return copy.sort((a, b) => {
+    const da =
+      typeof a.timeline_days === "number" && a.timeline_days > 0
+        ? a.timeline_days
+        : Number.MAX_SAFE_INTEGER;
+    const db =
+      typeof b.timeline_days === "number" && b.timeline_days > 0
+        ? b.timeline_days
+        : Number.MAX_SAFE_INTEGER;
+    if (da !== db) return da - db;
+    return Number(a.amount ?? 0) - Number(b.amount ?? 0);
+  });
+}
+
+export type ClientProposalSummary = {
+  totalCount: number;
+  averageBid: number;
+  lowestBid: number;
+  fastestDays: number | null;
+  maxClientSavingsVsUpwork: number;
+  maxClientSavingsVsFiverr: number;
+};
+
+/**
+ * Summarizes bid ranges, delivery speed, and client 0% fee savings across proposals.
+ */
+export function summarizeClientProposals(
+  proposals: ReadonlyArray<ProposalRow>,
+): ClientProposalSummary {
+  if (proposals.length === 0) {
+    return {
+      totalCount: 0,
+      averageBid: 0,
+      lowestBid: 0,
+      fastestDays: null,
+      maxClientSavingsVsUpwork: 0,
+      maxClientSavingsVsFiverr: 0,
+    };
+  }
+
+  let totalMinor = 0;
+  let lowestMinor = Number.MAX_SAFE_INTEGER;
+  let highestMinor = 0;
+  let fastestDays: number | null = null;
+
+  for (const p of proposals) {
+    const amtMinor = Math.max(0, toMinorUnits(Number(p.amount ?? 0) || 0));
+    totalMinor += amtMinor;
+    if (amtMinor > 0 && amtMinor < lowestMinor) lowestMinor = amtMinor;
+    if (amtMinor > highestMinor) highestMinor = amtMinor;
+    if (typeof p.timeline_days === "number" && p.timeline_days > 0) {
+      if (fastestDays === null || p.timeline_days < fastestDays) {
+        fastestDays = p.timeline_days;
+      }
+    }
+  }
+
+  const avgMinor = Math.round(totalMinor / proposals.length);
+  const maxSavings = calculateMarketplaceFeeAdvantage(fromMinorUnits(highestMinor));
+
+  return {
+    totalCount: proposals.length,
+    averageBid: fromMinorUnits(avgMinor),
+    lowestBid: lowestMinor === Number.MAX_SAFE_INTEGER ? 0 : fromMinorUnits(lowestMinor),
+    fastestDays,
+    maxClientSavingsVsUpwork: maxSavings.upworkClientFee,
+    maxClientSavingsVsFiverr: maxSavings.fiverrClientFee,
+  };
+}

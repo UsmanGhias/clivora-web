@@ -8,6 +8,9 @@ import {
   proposalStatusLabel,
   resolveClientProposalTitle,
   resolveFreelancerProposalTitle,
+  sortProposals,
+  summarizeClientProposals,
+  type ProposalRow,
 } from "@/lib/connect-proposals-shared";
 
 describe("connect-proposals-shared", () => {
@@ -126,5 +129,61 @@ describe("connect-proposals-shared", () => {
     expect(isProposalActionableByClient("accepted")).toBe(false);
     expect(isProposalActionableByClient("declined")).toBe(false);
     expect(isProposalActionableByClient("withdrawn")).toBe(false);
+  });
+
+  it("sorts client proposals and computes summary metrics with 0% fee savings", () => {
+    const sample: ProposalRow[] = [
+      {
+        id: "p1",
+        from_user_id: "u1",
+        to_user_id: "c1",
+        need_id: null,
+        amount: 2500,
+        currency: "USD",
+        timeline_days: 14,
+        message: "Pitch 1",
+        status: "pending",
+        created_at: "2026-12-01T10:00:00.000Z",
+      },
+      {
+        id: "p2",
+        from_user_id: "u2",
+        to_user_id: "c1",
+        need_id: null,
+        amount: 1200,
+        currency: "USD",
+        timeline_days: 21,
+        message: "Pitch 2",
+        status: "shortlisted",
+        created_at: "2026-12-03T10:00:00.000Z",
+      },
+      {
+        id: "p3",
+        from_user_id: "u3",
+        to_user_id: "c1",
+        need_id: null,
+        amount: 3800,
+        currency: "USD",
+        timeline_days: 7,
+        message: "Pitch 3",
+        status: "viewed",
+        created_at: "2026-12-02T10:00:00.000Z",
+      },
+    ];
+
+    expect(sortProposals(sample, "newest").map((p) => p.id)).toEqual(["p2", "p3", "p1"]);
+    expect(sortProposals(sample, "lowest_bid").map((p) => p.id)).toEqual(["p2", "p1", "p3"]);
+    expect(sortProposals(sample, "highest_bid").map((p) => p.id)).toEqual(["p3", "p1", "p2"]);
+    expect(sortProposals(sample, "fastest").map((p) => p.id)).toEqual(["p3", "p1", "p2"]);
+
+    const summary = summarizeClientProposals(sample);
+    expect(summary.totalCount).toBe(3);
+    expect(summary.averageBid).toBe(2500);
+    expect(summary.lowestBid).toBe(1200);
+    expect(summary.fastestDays).toBe(7);
+    expect(summary.maxClientSavingsVsUpwork).toBe(303.62);
+    expect(summary.maxClientSavingsVsFiverr).toBe(209);
+
+    expect(summarizeClientProposals([]).fastestDays).toBeNull();
   });
 });
