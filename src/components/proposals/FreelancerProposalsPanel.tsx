@@ -17,7 +17,10 @@ import {
   calculateMarketplaceFeeAdvantage,
   formatProposalReadReceipt,
   proposalStatusLabel,
+  sortProposals,
+  summarizeFreelancerProposals,
   type ProposalRow,
+  type ProposalSortOrder,
 } from "@/lib/connect-proposals-shared";
 import { parseConnectCreditError } from "@/lib/connect-credits";
 import { cn } from "@/lib/utils";
@@ -56,6 +59,7 @@ export function FreelancerProposalsPanel({ proposals }: { proposals: ProposalRow
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("all");
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<ProposalSortOrder>("newest");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -79,16 +83,22 @@ export function FreelancerProposalsPanel({ proposals }: { proposals: ProposalRow
     return fresh;
   }, [proposals]);
 
+  const summary = useMemo(
+    () => summarizeFreelancerProposals(proposals),
+    [proposals],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return proposals.filter((p) => {
+    const matching = proposals.filter((p) => {
       const bucket = statusBucket(p.status);
       if (tab !== "all" && bucket !== tab) return false;
       if (!q) return true;
       const hay = [p.need_title, p.to_name, p.message].filter(Boolean).join(" ").toLowerCase();
       return hay.includes(q);
     });
-  }, [proposals, tab, query]);
+    return sortProposals(matching, sortBy);
+  }, [proposals, tab, query, sortBy]);
 
   async function withdraw(id: string) {
     setBusyId(id);
@@ -130,7 +140,52 @@ export function FreelancerProposalsPanel({ proposals }: { proposals: ProposalRow
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b border-border pb-2">
+      {proposals.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-border bg-white p-4 shadow-2xs">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">
+              Active Pipeline
+            </p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-navy">
+              ${summary.activePipelineVolume.toLocaleString()}
+            </p>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              {summary.activeCount} open pitch{summary.activeCount === 1 ? "" : "es"} · ${summary.hiredVolume.toLocaleString()} hired
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border bg-white p-4 shadow-2xs">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">
+              Opened by Clients
+            </p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-sky-700">
+              {summary.openedCount} / {summary.totalCount}
+            </p>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              Live read-receipt tracking
+            </p>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-2xs">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+              Saved vs Upwork
+            </p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-emerald-900">
+              +${summary.savedVsUpwork.toLocaleString()}
+            </p>
+            <p className="mt-0.5 text-xs text-emerald-800">10% fee avoided (0% on Clivora)</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-2xs">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+              Saved vs Fiverr
+            </p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-emerald-900">
+              +${summary.savedVsFiverr.toLocaleString()}
+            </p>
+            <p className="mt-0.5 text-xs text-emerald-800">20% cut avoided (keep 100%)</p>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
         {TABS.map((t) => (
           <button
             key={t}
@@ -146,6 +201,17 @@ export function FreelancerProposalsPanel({ proposals }: { proposals: ProposalRow
             {t === "all" ? `All (${counts.all})` : `${t} (${counts[t]})`}
           </button>
         ))}
+        <select
+          aria-label="Sort proposals"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as ProposalSortOrder)}
+          className="ml-auto rounded-xl border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy outline-none"
+        >
+          <option value="newest">Sort: Newest</option>
+          <option value="lowest_bid">Sort: Lowest bid</option>
+          <option value="fastest">Sort: Fastest delivery</option>
+          <option value="highest_bid">Sort: Highest bid</option>
+        </select>
       </div>
 
       <div className="relative">

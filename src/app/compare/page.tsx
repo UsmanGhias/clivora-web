@@ -116,6 +116,74 @@ export default function ComparePage() {
             </article>
           </div>
 
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                href: "/compare/upwork",
+                title: "Clivora vs Upwork",
+                detail: "Avoid Upwork's 10% commission, 7.99% client fee, and paid Connects.",
+                cta: "Compare vs Upwork",
+              },
+              {
+                href: "/compare/fiverr",
+                title: "Clivora vs Fiverr",
+                detail: "Keep the 20% seller cut and skip the 14-day payout clearance hold.",
+                cta: "Compare vs Fiverr",
+              },
+              {
+                href: "/compare/contra",
+                title: "Clivora vs Contra",
+                detail: "Full CRM, project timer, Android offline sync, and Stripe escrow at $0.",
+                cta: "Compare vs Contra",
+              },
+              {
+                href: "/compare/bonsai",
+                title: "Clivora vs Bonsai",
+                detail: "Built-in Connect marketplace and $0 core OS without monthly seat lock-in.",
+                cta: "Compare vs Bonsai",
+              },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-teal-500 hover:shadow-sm"
+              >
+                <div>
+                  <h2 className="font-display text-base font-bold text-navy group-hover:text-teal-800">
+                    {item.title}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.detail}</p>
+                </div>
+                <span className="mt-4 text-xs font-bold text-teal-800 group-hover:underline">
+                  {item.cta} &rarr;
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200 bg-teal-50/60 px-6 py-4">
+            <div>
+              <p className="text-sm font-bold text-navy">Run your own 0% fee numbers</p>
+              <p className="text-xs text-slate-600">
+                Compare exact take-home pay and client savings before sending your next proposal.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Link
+                href="/tools/upwork-fee-calculator"
+                className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy/90 transition"
+              >
+                Upwork Fee Calculator
+              </Link>
+              <Link
+                href="/tools/fiverr-fee-calculator"
+                className="rounded-xl border border-teal-300 bg-white px-4 py-2 text-xs font-bold text-teal-900 hover:bg-teal-50 transition"
+              >
+                Fiverr Fee Calculator
+              </Link>
+            </div>
+          </div>
+
           <p className="mt-8 text-xs text-slate-500">
             Competitor fee structures change over time; the table summarizes typical marketplace models.
             CLIVORA&apos;s $0 deal fee applies to negotiated Connect matches - Pro plans are optional

@@ -10,6 +10,7 @@ import {
   resolveFreelancerProposalTitle,
   sortProposals,
   summarizeClientProposals,
+  summarizeFreelancerProposals,
   type ProposalRow,
 } from "@/lib/connect-proposals-shared";
 
@@ -185,5 +186,61 @@ describe("connect-proposals-shared", () => {
     expect(summary.maxClientSavingsVsFiverr).toBe(209);
 
     expect(summarizeClientProposals([]).fastestDays).toBeNull();
+  });
+
+  it("summarizes freelancer proposal pipeline, read receipts, and 0% fee savings", () => {
+    const sample: ProposalRow[] = [
+      {
+        id: "f1",
+        from_user_id: "u1",
+        to_user_id: "c1",
+        need_id: null,
+        amount: 2000,
+        currency: "USD",
+        timeline_days: 10,
+        message: "Active pitch",
+        status: "pending",
+        is_viewed: false,
+        created_at: "2026-12-01T10:00:00.000Z",
+      },
+      {
+        id: "f2",
+        from_user_id: "u1",
+        to_user_id: "c2",
+        need_id: null,
+        amount: 3000,
+        currency: "USD",
+        timeline_days: 14,
+        message: "Hired pitch",
+        status: "accepted",
+        is_viewed: true,
+        created_at: "2026-12-02T10:00:00.000Z",
+      },
+      {
+        id: "f3",
+        from_user_id: "u1",
+        to_user_id: "c3",
+        need_id: null,
+        amount: 1500,
+        currency: "USD",
+        timeline_days: 7,
+        message: "Declined pitch",
+        status: "declined",
+        is_viewed: false,
+        created_at: "2026-12-03T10:00:00.000Z",
+      },
+    ];
+
+    const summary = summarizeFreelancerProposals(sample);
+    expect(summary.totalCount).toBe(3);
+    expect(summary.activeCount).toBe(1);
+    expect(summary.hiredCount).toBe(1);
+    expect(summary.openedCount).toBe(1);
+    expect(summary.activePipelineVolume).toBe(2000);
+    expect(summary.hiredVolume).toBe(3000);
+    expect(summary.savedVsUpwork).toBe(500);
+    expect(summary.savedVsFiverr).toBe(1000);
+
+    expect(summarizeFreelancerProposals([]).totalCount).toBe(0);
   });
 });

@@ -278,3 +278,72 @@ export function summarizeClientProposals(
     maxClientSavingsVsFiverr: maxSavings.fiverrClientFee,
   };
 }
+
+export type FreelancerProposalSummary = {
+  totalCount: number;
+  activeCount: number;
+  hiredCount: number;
+  openedCount: number;
+  activePipelineVolume: number;
+  hiredVolume: number;
+  savedVsUpwork: number;
+  savedVsFiverr: number;
+};
+
+/**
+ * Summarizes a freelancer's active/hired proposal pipeline, client read receipts,
+ * and cumulative 0%-fee savings compared with Upwork (10%) and Fiverr (20%).
+ */
+export function summarizeFreelancerProposals(
+  proposals: ReadonlyArray<ProposalRow>,
+): FreelancerProposalSummary {
+  if (proposals.length === 0) {
+    return {
+      totalCount: 0,
+      activeCount: 0,
+      hiredCount: 0,
+      openedCount: 0,
+      activePipelineVolume: 0,
+      hiredVolume: 0,
+      savedVsUpwork: 0,
+      savedVsFiverr: 0,
+    };
+  }
+
+  let activeCount = 0;
+  let hiredCount = 0;
+  let openedCount = 0;
+  let activeMinor = 0;
+  let hiredMinor = 0;
+
+  for (const p of proposals) {
+    const s = String(p.status ?? "").toLowerCase();
+    const amtMinor = Math.max(0, toMinorUnits(Number(p.amount ?? 0) || 0));
+
+    if (p.is_viewed || s === "viewed" || s === "shortlisted" || s === "accepted") {
+      openedCount += 1;
+    }
+
+    if (s === "accepted") {
+      hiredCount += 1;
+      hiredMinor += amtMinor;
+    } else if (s !== "declined" && s !== "withdrawn") {
+      activeCount += 1;
+      activeMinor += amtMinor;
+    }
+  }
+
+  const savingsBase = fromMinorUnits(activeMinor + hiredMinor);
+  const feeAdvantage = calculateMarketplaceFeeAdvantage(savingsBase);
+
+  return {
+    totalCount: proposals.length,
+    activeCount,
+    hiredCount,
+    openedCount,
+    activePipelineVolume: fromMinorUnits(activeMinor),
+    hiredVolume: fromMinorUnits(hiredMinor),
+    savedVsUpwork: feeAdvantage.upworkSaved,
+    savedVsFiverr: feeAdvantage.fiverrSaved,
+  };
+}

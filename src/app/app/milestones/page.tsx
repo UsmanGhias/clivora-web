@@ -440,15 +440,38 @@ export default function MilestonesPage() {
                 {/* Status Guidance Banner */}
                 {m.status === "submitted" && m.submitted_at && (() => {
                   const countdown = getAutoReleaseCountdown(m.submitted_at);
+                  const elapsed = countdown.state === "elapsed";
                   return (
-                    <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/60 p-3 text-xs text-purple-900 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      className={cn(
+                        "mt-4 rounded-xl border p-3 text-xs flex flex-wrap items-center justify-between gap-2",
+                        elapsed
+                          ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
+                          : "border-purple-200 bg-purple-50/60 text-purple-900",
+                      )}
+                    >
                       <div className="flex items-center gap-2">
-                        <Clock className="h-4 w-4 text-purple-600 shrink-0" />
+                        <Clock
+                          className={cn(
+                            "h-4 w-4 shrink-0",
+                            elapsed ? "text-emerald-600" : "text-purple-600",
+                          )}
+                        />
                         <span>
-                          Deliverable submitted on {new Date(m.submitted_at).toLocaleDateString()}. Client has 14 days to review.
+                          Deliverable submitted on {new Date(m.submitted_at).toLocaleDateString()}.{" "}
+                          {elapsed
+                            ? "The 14-day review period has completed."
+                            : "Client has 14 days to review."}
                         </span>
                       </div>
-                      <span className="font-bold text-purple-700">{countdown.label}</span>
+                      <span
+                        className={cn(
+                          "font-bold",
+                          elapsed ? "text-emerald-800" : "text-purple-700",
+                        )}
+                      >
+                        {countdown.label}
+                      </span>
                     </div>
                   );
                 })()}
