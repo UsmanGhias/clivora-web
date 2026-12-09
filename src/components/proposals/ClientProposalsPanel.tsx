@@ -42,7 +42,7 @@ function statusBucket(status: string) {
   const s = status.toLowerCase();
   if (s === "accepted") return "hired";
   if (s === "shortlisted") return "shortlisted";
-  if (s === "declined") return "declined";
+  if (s === "declined" || s === "withdrawn") return "declined";
   if (s === "pending" || s === "viewed") return "pending";
   return "all";
 }
@@ -438,8 +438,14 @@ export function ClientProposalsPanel({ proposals }: { proposals: ProposalRow[] }
               <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2.5 text-xs text-emerald-900">
                 <p className="font-bold text-emerald-800">$0 Client Fee Guarantee</p>
                 <p className="mt-0.5 text-[11px]">
-                  Save up to ${proposalSummary.maxClientSavingsVsUpwork.toLocaleString()} vs Upwork (7.99%) on your top bid.
+                  Save up to ${proposalSummary.maxClientSavingsVsUpwork.toLocaleString()} vs Upwork (7.99%) on your top bid, with 14-day escrow review protection.
                 </p>
+                <Link
+                  href="/compare/upwork"
+                  className="mt-1.5 inline-block text-[11px] font-bold text-emerald-800 underline underline-offset-2"
+                >
+                  Compare Upwork &amp; Fiverr fees &rarr;
+                </Link>
               </div>
             )}
           </ClientCard>

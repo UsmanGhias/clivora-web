@@ -202,3 +202,39 @@ export function buildMilestonesCsv(
 
   return [header, ...lines].join("\n");
 }
+
+export type MilestoneFilterInput = {
+  status?: string | null;
+  title?: string | null;
+  counterpart_name?: string | null;
+  notes?: string | null;
+};
+
+/**
+ * Filters milestones by status tab and free-text query (title, counterpart, or notes).
+ */
+export function filterMilestones<T extends MilestoneFilterInput>(
+  milestones: ReadonlyArray<T>,
+  statusFilter: string,
+  query: string = "",
+): T[] {
+  const normalizedFilter = statusFilter.trim().toLowerCase();
+  const q = query.trim().toLowerCase();
+
+  return milestones.filter((m) => {
+    const status = String(m.status ?? "").toLowerCase();
+    if (normalizedFilter !== "all") {
+      if (normalizedFilter === "pending") {
+        if (status !== "pending_funding" && status !== "pending") return false;
+      } else if (status !== normalizedFilter) {
+        return false;
+      }
+    }
+    if (!q) return true;
+    const hay = [m.title, m.counterpart_name, m.notes]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(q);
+  });
+}

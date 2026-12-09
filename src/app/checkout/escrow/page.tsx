@@ -36,9 +36,11 @@ function EscrowCheckoutContent() {
   const router = useRouter();
   const milestoneId = searchParams.get("milestone");
   const paymentState = searchParams.get("payment");
+  const sessionId = searchParams.get("session_id");
 
   const [milestone, setMilestone] = useState<MilestoneDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [funding, setFunding] = useState(false);
   const [fundedSuccess, setFundedSuccess] = useState(false);
@@ -48,6 +50,53 @@ function EscrowCheckoutContent() {
       setLoading(false);
       setError("No milestone ID specified.");
       return;
+    }
+
+    let cancelled = false;
+
+    async function confirmOrPollEscrow(targetMilestoneId: string, checkoutSessionId: string | null) {
+      setVerifyingPayment(true);
+      try {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          if (cancelled) return;
+          const res = await fetch("/api/escrow/confirm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              milestoneId: targetMilestoneId,
+              ...(checkoutSessionId ? { sessionId: checkoutSessionId } : {}),
+            }),
+          });
+          const json = (await res.json().catch(() => ({}))) as {
+            funded?: boolean;
+            error?: string;
+          };
+          if (cancelled) return;
+          if (!res.ok) {
+            setError(json.error || "Unable to verify escrow payment status.");
+            return;
+          }
+          if (json.funded) {
+            setMilestone((prev) => (prev ? { ...prev, status: "funded" } : prev));
+            setFundedSuccess(true);
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        if (!cancelled) {
+          setError(
+            "Your payment is still finalizing with Stripe. Refresh this page or check Milestones in a few seconds before retrying.",
+          );
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to verify escrow payment.");
+        }
+      } finally {
+        if (!cancelled) {
+          setVerifyingPayment(false);
+        }
+      }
     }
 
     async function fetchMilestone() {
@@ -98,6 +147,7 @@ function EscrowCheckoutContent() {
           if (jb?.title) jobTitle = jb.title;
         }
 
+        if (cancelled) return;
         setMilestone({
           ...ms,
           freelancer_name: freelancerName,
@@ -106,18 +156,29 @@ function EscrowCheckoutContent() {
 
         if (ms.status === "funded" || ms.status === "submitted" || ms.status === "released") {
           setFundedSuccess(true);
+        } else if (paymentState === "success") {
+          setLoading(false);
+          await confirmOrPollEscrow(ms.id, sessionId);
+          return;
         } else if (paymentState === "cancel") {
           setError("Escrow checkout was cancelled before payment completed.");
         }
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Failed to load escrow details");
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load escrow details");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     void fetchMilestone();
-  }, [milestoneId, paymentState, router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [milestoneId, paymentState, sessionId, router]);
 
   const handleFundEscrow = async () => {
     if (!milestoneId || funding) return;
@@ -144,11 +205,15 @@ function EscrowCheckoutContent() {
     }
   };
 
-  if (loading) {
+  if (loading || verifyingPayment) {
     return (
       <div className="flex min-h-[400px] flex-col items-center justify-center space-y-4">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm text-text-secondary">Securing milestone escrow channel...</p>
+        <p className="text-sm text-text-secondary">
+          {verifyingPayment
+            ? "Verifying Stripe escrow deposit and locking milestone..."
+            : "Securing milestone escrow channel..."}
+        </p>
       </div>
     );
   }

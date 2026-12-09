@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildMilestonesCsv,
   computeEscrowSummary,
+  filterMilestones,
   getAutoReleaseCountdown,
 } from "./milestones-shared";
 
@@ -90,5 +91,20 @@ describe("buildMilestonesCsv", () => {
     expect(lines[1]).toContain("'=CMD('calc')");
     expect(lines[1]).toContain('"Acme, Inc."');
     expect(lines[1]).toContain(",USD,1500.50,0.00,released,");
+  });
+});
+
+describe("filterMilestones", () => {
+  const sample = [
+    { id: "1", status: "pending_funding", title: "Odoo 19 Upgrade", counterpart_name: "Urbas ME", notes: "Phase 1" },
+    { id: "2", status: "funded", title: "Flutter POS App", counterpart_name: "Ali Raza", notes: "Sprint 2" },
+    { id: "3", status: "released", title: "ZATCA E-Invoicing", counterpart_name: "Riyadh Co", notes: "Signed off" },
+  ];
+
+  it("filters by status bucket including pending/pending_funding alias and search query", () => {
+    expect(filterMilestones(sample, "pending").map((m) => m.id)).toEqual(["1"]);
+    expect(filterMilestones(sample, "all", "ali").map((m) => m.id)).toEqual(["2"]);
+    expect(filterMilestones(sample, "released", "zatca").map((m) => m.id)).toEqual(["3"]);
+    expect(filterMilestones(sample, "funded", "zatca")).toHaveLength(0);
   });
 });

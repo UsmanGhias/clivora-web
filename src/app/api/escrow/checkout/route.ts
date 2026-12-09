@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
       "line_items[0][price_data][unit_amount]": String(unitAmount),
       "line_items[0][price_data][product_data][name]": `Escrow Deposit: ${String(ms.title || "Milestone")}`,
       "line_items[0][quantity]": "1",
-      success_url: `${origin}/checkout/escrow?milestone=${encodeURIComponent(ms.id)}&payment=success`,
+      success_url: `${origin}/checkout/escrow?milestone=${encodeURIComponent(ms.id)}&payment=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/checkout/escrow?milestone=${encodeURIComponent(ms.id)}&payment=cancel`,
       ...(user.email ? { customer_email: user.email } : {}),
       client_reference_id: user.id,

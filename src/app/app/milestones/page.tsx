@@ -16,11 +16,13 @@ import {
   ChevronRight,
   Download,
   Filter,
+  Search,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   buildMilestonesCsv,
   computeEscrowSummary,
+  filterMilestones,
   getAutoReleaseCountdown,
 } from "@/lib/milestones-shared";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,7 @@ export default function MilestonesPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -194,15 +197,10 @@ export default function MilestonesPage() {
     [milestones],
   );
 
-  const filtered = milestones.filter((m) => {
-    if (activeFilter === "all") return true;
-    if (activeFilter === "pending") return m.status === "pending_funding" || m.status === "pending";
-    if (activeFilter === "funded") return m.status === "funded";
-    if (activeFilter === "submitted") return m.status === "submitted";
-    if (activeFilter === "released") return m.status === "released";
-    if (activeFilter === "disputed") return m.status === "disputed";
-    return true;
-  });
+  const filtered = useMemo(
+    () => filterMilestones(milestones, activeFilter, query),
+    [milestones, activeFilter, query],
+  );
 
   const handleExportCsv = () => {
     if (filtered.length === 0) {
@@ -350,8 +348,8 @@ export default function MilestonesPage() {
         </div>
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-border/80 pb-3">
+      {/* Filter Tabs & Search */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/80 pb-3">
         {[
           { key: "all", label: "All Milestones" },
           { key: "pending", label: "Pending Escrow" },
@@ -374,6 +372,16 @@ export default function MilestonesPage() {
             {tab.label}
           </button>
         ))}
+        <div className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-1.5">
+          <Search className="h-3.5 w-3.5 text-text-muted" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search milestones or counterparts..."
+            aria-label="Search milestones"
+            className="w-48 bg-transparent text-xs outline-none"
+          />
+        </div>
       </div>
 
       {loading ? (
